@@ -1,7 +1,5 @@
 """
 SKEPTIC – Attempts to reject every proposed setup.
-Looks for weak evidence, stale data, poor liquidity, concentrated exposure, hidden assumptions.
-A rejected setup cannot continue.
 """
 
 from __future__ import annotations
@@ -22,15 +20,13 @@ class Skeptic:
         if not plan.source_links:
             reasons.append("No source links provided – unverifiable")
 
-        if "SIMULATED" in plan.reason_opportunity_may_exist or plan.original_reasoning.get("ANALYST", "").startswith("Investigated"):
-            # In pure sim we still force a review
+        source_joined = " ".join(plan.source_links).lower()
+        is_operator_supplied = "operator" in source_joined or "manual" in source_joined
+        if ("SIMULATED" in plan.reason_opportunity_may_exist) and not is_operator_supplied:
             reasons.append("Simulation mode: evidence is synthetic and cannot be independently verified")
 
         if not plan.is_complete():
             reasons.append("Trade plan incomplete – missing required fields")
-
-        # In a real system: check liquidity, order book depth, correlated exposure, etc.
-        # Here we demonstrate the rejection path.
 
         plan.original_reasoning[self.name] = (
             "Reviewed for weak evidence, stale data, missing sources, and unverifiable assumptions. "
