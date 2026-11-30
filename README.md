@@ -1,52 +1,67 @@
 # Six-Agent Trading Desk (Grok Chief of Staff)
 
-Strict multi-agent trading desk architecture based on the Grok Bot / Chief of Staff system prompt.
+Strict multi-agent trading desk. No agent can approve its own work. No invented market data or fabricated fills.
 
-## Core Rules (enforced in code)
+## Live-operation fields (added)
 
-- No agent may approve its own work.
-- No invented market data or fabricated executed trades.
-- If a required tool, permission, or data source is missing → stop and report exactly what is missing.
-- Risk may reduce or block a trade but may never increase its size.
-- Full decision cycle must run for every candidate: SCOUT → ANALYST → SKEPTIC → RISK → EXECUTOR → LOGGER.
-- Every trade plan must contain the required fields or be marked BLOCKED.
-- Kill switch activates on daily loss or max drawdown limit.
+| Field | How to supply | Notes |
+|-------|---------------|-------|
+| **Real account equity** | `TD_ACCOUNT_EQUITY=50000` or constructor | Must be positive float |
+| **Live market data / X news** | `TD_MARKET_DATA_PROVIDER` + `TD_X_BEARER_TOKEN` or ManualFeed | Never invents data |
+| **Broker API keys + permissions** | `TD_BROKER_API_KEY`, `TD_BROKER_API_SECRET`, `TD_BROKER_NAME` | PaperBroker is default |
+| **Explicit operator confirmation** | `TD_OPERATOR_CONFIRMATION_TOKEN` + pass same token at runtime | No auto-approve |
+| **allow_live_execution** | `TD_ALLOW_LIVE_EXECUTION=true` | Defaults to false |
 
-## Agents
+Even when all of the above are set, the default broker remains `PaperBroker`. A real exchange broker must be injected by the operator. The system will still refuse to invent fills.
 
-1. **SCOUT** – Surfaces unusual price/volume/volatility/news/events with timestamps and source links. Never recommends or executes.
-2. **ANALYST** – Investigates every signal. Produces written thesis with entry, invalidation, exit logic.
-3. **SKEPTIC** – Attempts to reject every proposed setup. Looks for weak evidence, stale data, poor liquidity, concentrated exposure, hidden assumptions.
-4. **RISK** – Calculates position size from current equity + operator limits. Enforces max position, max daily loss, portfolio exposure, drawdown limits.
-5. **EXECUTOR** – Prepares orders only from a signed plan approved by Analyst + Skeptic + Risk. Requires operator change confirmation before first live action.
-6. **LOGGER** – Records every signal, source, decision, rejection, approval, tool call, proposed order. Preserves original reasoning (no post-outcome rewriting).
+## Quick start (simulation)
 
-## Operator Limits (config/operator_limits.py)
+```bash
+python -m simulation.run_sim
+```
 
-You must set real values. The system will never invent them.
+This runs two scenarios:
+- A: incomplete config → blocked / rejected
+- B: all live fields present + confirmation token, but still PaperBroker → blocked from real exchange
 
-## Simulation Mode
+## Environment variables for live path
 
-`python -m simulation.run_sim` runs a full decision cycle with **clearly labeled SIMULATED data only**.
+```bash
+export TD_ACCOUNT_EQUITY=50000
+export TD_ALLOW_LIVE_EXECUTION=true
+export TD_OPERATOR_CONFIRMATION_TOKEN="your-secret-token"
+export TD_BROKER_API_KEY="..."
+export TD_BROKER_API_SECRET="..."
+export TD_BROKER_NAME="paper"
+export TD_MARKET_DATA_PROVIDER="manual"
+export TD_X_BEARER_TOKEN=""
+export TD_MARKETS="BTC-USD,ETH-USD"
+```
 
-## Live Mode Prerequisites (missing by design)
+Then in code:
 
-- Real-time market data feed
-- Broker API keys + trading permissions
-- Account equity endpoint
-- Operator confirmation channel
-- Live X / news API keys (optional, can use Grok tools)
+```python
+from config.operator_limits import OperatorLimits
+from core.chief_of_staff import ChiefOfStaff
 
-If any of the above are missing the system reports it and refuses to prepare live orders.
+limits = OperatorLimits.from_env()
+chief = ChiefOfStaff(limits)
+plans = chief.run_cycle(observations, confirmation_token="your-secret-token")
+```
 
-## Dashboard (Vercel)
+## Safety guarantees enforced in code
 
-See `dashboard/` for a minimal Next.js monitoring UI. Deploy with `vercel`.
+- Risk may only reduce or block size – never increase it.
+- Executor requires Analyst + Skeptic + Risk approvals.
+- Operator confirmation token is mandatory for any live path.
+- Missing any live requirement → clear `BLOCKED` with the exact missing list.
+- PaperBroker never sends orders to an exchange.
+- Logger preserves original reasoning; no post-outcome rewriting.
 
-## GitHub
+## Dashboard
 
-This repository is the single source of truth for code + decision audit logs (when LOGGER is configured to commit).
+`dashboard/` is a minimal Next.js UI. Deploy to Vercel from that folder.
 
 ## Disclaimer
 
-This is a research / simulation framework. It does not place real trades. Past simulation results do not predict future performance. You are solely responsible for any live use.
+Research / simulation framework. You are solely responsible for any live use, keys, and capital.
